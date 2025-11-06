@@ -1,12 +1,12 @@
 package handler
 
 import (
-	"encoding/json"
 	"log/slog"
 	"net/http"
 	"strconv"
 
-	"github.com/go-chi/chi/v5"
+	"github.com/labstack/echo/v4"
+	"github.com/qrave1/Inboxer/internal/models"
 	"github.com/qrave1/Inboxer/internal/usecase"
 )
 
@@ -23,59 +23,45 @@ func NewInboxHandler(useCase *usecase.InboxUseCase) *InboxHandler {
 }
 
 // GetItem handles GET /api/items/{id} requests.
-func (h *InboxHandler) GetItem(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	if id == "" {
-		h.writeError(w, http.StatusBadRequest, "id is required")
-		return
+func (h *InboxHandler) GetItem(c echo.Context) error {
+	// Item уже проверен middleware и находится в контексте
+	item, ok := c.Get("item").(*models.InboxItem)
+	if !ok {
+		// Если item не в контексте, получаем его напрямую (fallback)
+		id := c.Param("id")
+		if id == "" {
+			return c.JSON(http.StatusBadRequest, map[string]string{
+				"error": "id is required",
+			})
+		}
+
+		var err error
+		item, err = h.useCase.GetItem(c.Request().Context(), id)
+		if err != nil {
+			slog.Error("error getting item",
+				slog.String("id", id),
+				slog.String("error", err.Error()),
+			)
+			return c.JSON(http.StatusNotFound, map[string]string{
+				"error": "item not found",
+			})
+		}
 	}
 
-	userIDStr := r.URL.Query().Get("user_id")
-	if userIDStr == "" {
-		h.writeError(w, http.StatusBadRequest, "user_id query parameter is required")
-		return
-	}
-
-	userID, err := strconv.ParseInt(userIDStr, 10, 64)
-	if err != nil {
-		h.writeError(w, http.StatusBadRequest, "invalid user_id format")
-		return
-	}
-
-	item, err := h.useCase.GetItem(r.Context(), id)
-	if err != nil {
-		slog.Error("error getting item",
-			slog.String("id", id),
-			slog.String("error", err.Error()),
-		)
-		h.writeError(w, http.StatusNotFound, "item not found")
-		return
-	}
-
-	// Проверяем, что запись принадлежит пользователю
-	if item.UserID != userID {
-		h.writeError(w, http.StatusForbidden, "access denied")
-		return
-	}
-
-	h.writeJSON(w, http.StatusOK, item)
+	return c.JSON(http.StatusOK, item)
 }
 
 // ListItems handles GET /api/items requests.
-func (h *InboxHandler) ListItems(w http.ResponseWriter, r *http.Request) {
-	userIDStr := r.URL.Query().Get("user_id")
-	if userIDStr == "" {
-		h.writeError(w, http.StatusBadRequest, "user_id query parameter is required")
-		return
+func (h *InboxHandler) ListItems(c echo.Context) error {
+	// user_id уже извлечен middleware и находится в контексте
+	userID, ok := c.Get("user_id").(int64)
+	if !ok {
+		return c.JSON(http.StatusUnauthorized, map[string]string{
+			"error": "user_id not found in context",
+		})
 	}
 
-	userID, err := strconv.ParseInt(userIDStr, 10, 64)
-	if err != nil {
-		h.writeError(w, http.StatusBadRequest, "invalid user_id format")
-		return
-	}
-
-	limitStr := r.URL.Query().Get("limit")
+	limitStr := c.QueryParam("limit")
 	limit := 10
 	if limitStr != "" {
 		parsedLimit, err := strconv.Atoi(limitStr)
@@ -84,17 +70,18 @@ func (h *InboxHandler) ListItems(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	items, err := h.useCase.ListItems(r.Context(), userID, limit)
+	items, err := h.useCase.ListItems(c.Request().Context(), userID, limit)
 	if err != nil {
 		slog.Error("error listing items",
 			slog.Int64("user_id", userID),
 			slog.String("error", err.Error()),
 		)
-		h.writeError(w, http.StatusInternalServerError, "failed to list items")
-		return
+		return c.JSON(http.StatusInternalServerError, map[string]string{
+			"error": "failed to list items",
+		})
 	}
 
-	h.writeJSON(w, http.StatusOK, items)
+	return c.JSON(http.StatusOK, items)
 }
 
 // UpdateCategoryRequest represents the request body for updating category.
@@ -103,69 +90,170 @@ type UpdateCategoryRequest struct {
 }
 
 // UpdateCategory handles PATCH /api/items/{id}/category requests.
-func (h *InboxHandler) UpdateCategory(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	if id == "" {
-		h.writeError(w, http.StatusBadRequest, "id is required")
-		return
-	}
-
-	userIDStr := r.URL.Query().Get("user_id")
-	if userIDStr == "" {
-		h.writeError(w, http.StatusBadRequest, "user_id query parameter is required")
-		return
-	}
-
-	userID, err := strconv.ParseInt(userIDStr, 10, 64)
-	if err != nil {
-		h.writeError(w, http.StatusBadRequest, "invalid user_id format")
-		return
-	}
-
+func (h *InboxHandler) UpdateCategory(c echo.Context) error {
 	var req UpdateCategoryRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		h.writeError(w, http.StatusBadRequest, "invalid request body")
-		return
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"error": "invalid request body",
+		})
 	}
 
-	item, err := h.useCase.UpdateCategory(r.Context(), id, req.Category)
+	if req.Category == "" {
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"error": "category cannot be empty",
+		})
+	}
+
+	id := c.Param("id")
+	if id == "" {
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"error": "id is required",
+		})
+	}
+
+	item, err := h.useCase.UpdateCategory(c.Request().Context(), id, req.Category)
 	if err != nil {
 		slog.Error("error updating category",
 			slog.String("id", id),
 			slog.String("category", req.Category),
 			slog.String("error", err.Error()),
 		)
-		h.writeError(w, http.StatusNotFound, "item not found or update failed")
-		return
+		return c.JSON(http.StatusNotFound, map[string]string{
+			"error": "item not found or update failed",
+		})
 	}
 
-	// Проверяем, что запись принадлежит пользователю
-	if item.UserID != userID {
-		h.writeError(w, http.StatusForbidden, "access denied")
-		return
+	// Проверка прав доступа уже выполнена middleware, но для безопасности проверяем еще раз
+	userID, ok := c.Get("user_id").(int64)
+	if ok && item.UserID != userID {
+		return c.JSON(http.StatusForbidden, map[string]string{
+			"error": "access denied",
+		})
 	}
 
-	h.writeJSON(w, http.StatusOK, item)
+	return c.JSON(http.StatusOK, item)
 }
 
-// writeJSON writes a JSON response.
-func (h *InboxHandler) writeJSON(w http.ResponseWriter, status int, data interface{}) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(data); err != nil {
-		slog.Error("error encoding JSON response",
+// UpdateTextRequest represents the request body for updating text.
+type UpdateTextRequest struct {
+	Text string `json:"text"`
+}
+
+// UpdateText handles PATCH /api/items/{id} requests.
+func (h *InboxHandler) UpdateText(c echo.Context) error {
+	var req UpdateTextRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"error": "invalid request body",
+		})
+	}
+
+	if req.Text == "" {
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"error": "text cannot be empty",
+		})
+	}
+
+	id := c.Param("id")
+	if id == "" {
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"error": "id is required",
+		})
+	}
+
+	item, err := h.useCase.UpdateText(c.Request().Context(), id, req.Text)
+	if err != nil {
+		slog.Error("error updating text",
+			slog.String("id", id),
 			slog.String("error", err.Error()),
 		)
+		return c.JSON(http.StatusNotFound, map[string]string{
+			"error": "item not found or update failed",
+		})
 	}
+
+	// Проверка прав доступа уже выполнена middleware, но для безопасности проверяем еще раз
+	userID, ok := c.Get("user_id").(int64)
+	if ok && item.UserID != userID {
+		return c.JSON(http.StatusForbidden, map[string]string{
+			"error": "access denied",
+		})
+	}
+
+	return c.JSON(http.StatusOK, item)
 }
 
-// ErrorResponse represents an error response.
-type ErrorResponse struct {
-	Error string `json:"error"`
+// UpdateStatusRequest represents the request body for updating status.
+type UpdateStatusRequest struct {
+	Status string `json:"status"`
 }
 
-// writeError writes an error response.
-func (h *InboxHandler) writeError(w http.ResponseWriter, status int, message string) {
-	h.writeJSON(w, status, ErrorResponse{Error: message})
+// UpdateStatus handles PATCH /api/items/{id}/status requests.
+func (h *InboxHandler) UpdateStatus(c echo.Context) error {
+	var req UpdateStatusRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"error": "invalid request body",
+		})
+	}
+
+	if req.Status == "" {
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"error": "status cannot be empty",
+		})
+	}
+
+	id := c.Param("id")
+	if id == "" {
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"error": "id is required",
+		})
+	}
+
+	item, err := h.useCase.UpdateStatus(c.Request().Context(), id, req.Status)
+	if err != nil {
+		slog.Error("error updating status",
+			slog.String("id", id),
+			slog.String("status", req.Status),
+			slog.String("error", err.Error()),
+		)
+		return c.JSON(http.StatusNotFound, map[string]string{
+			"error": "item not found or update failed",
+		})
+	}
+
+	// Проверка прав доступа уже выполнена middleware, но для безопасности проверяем еще раз
+	userID, ok := c.Get("user_id").(int64)
+	if ok && item.UserID != userID {
+		return c.JSON(http.StatusForbidden, map[string]string{
+			"error": "access denied",
+		})
+	}
+
+	return c.JSON(http.StatusOK, item)
 }
 
+// DeleteItem handles DELETE /api/items/{id} requests.
+func (h *InboxHandler) DeleteItem(c echo.Context) error {
+	id := c.Param("id")
+	if id == "" {
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"error": "id is required",
+		})
+	}
+
+	// Проверка прав доступа уже выполнена middleware
+	if err := h.useCase.DeleteItem(c.Request().Context(), id); err != nil {
+		slog.Error("error deleting item",
+			slog.String("id", id),
+			slog.String("error", err.Error()),
+		)
+		return c.JSON(http.StatusInternalServerError, map[string]string{
+			"error": "failed to delete item",
+		})
+	}
+
+	return c.JSON(http.StatusOK, map[string]string{
+		"message": "item deleted successfully",
+	})
+}

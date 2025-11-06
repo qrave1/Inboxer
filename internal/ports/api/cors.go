@@ -1,17 +1,17 @@
 package api
 
 import (
-	"net/http"
 	"strings"
 
+	"github.com/labstack/echo/v4"
 	"github.com/qrave1/Inboxer/internal/application/config"
 )
 
-// CORS middleware for handling CORS requests.
-func CORS(cfg *config.Config) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			origin := r.Header.Get("Origin")
+// CORSMiddleware создает middleware для обработки CORS запросов.
+func CORSMiddleware(cfg *config.Config) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			origin := c.Request().Header.Get("Origin")
 
 			var allowedOrigins []string
 			if cfg.HTTP.CORSDevMode {
@@ -41,23 +41,22 @@ func CORS(cfg *config.Config) func(http.Handler) http.Handler {
 
 			if allowed {
 				if origin != "" {
-					w.Header().Set("Access-Control-Allow-Origin", origin)
+					c.Response().Header().Set("Access-Control-Allow-Origin", origin)
 				} else if cfg.HTTP.CORSDevMode {
-					w.Header().Set("Access-Control-Allow-Origin", "*")
+					c.Response().Header().Set("Access-Control-Allow-Origin", "*")
 				}
-				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS")
-				w.Header().Set("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type, X-CSRF-Token")
-				w.Header().Set("Access-Control-Expose-Headers", "Link")
-				w.Header().Set("Access-Control-Allow-Credentials", "true")
-				w.Header().Set("Access-Control-Max-Age", "300")
+				c.Response().Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS")
+				c.Response().Header().Set("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type, X-CSRF-Token, X-User-ID")
+				c.Response().Header().Set("Access-Control-Expose-Headers", "Link")
+				c.Response().Header().Set("Access-Control-Allow-Credentials", "true")
+				c.Response().Header().Set("Access-Control-Max-Age", "300")
 			}
 
-			if r.Method == "OPTIONS" {
-				w.WriteHeader(http.StatusNoContent)
-				return
+			if c.Request().Method == "OPTIONS" {
+				return c.NoContent(204)
 			}
 
-			next.ServeHTTP(w, r)
-		})
+			return next(c)
+		}
 	}
 }

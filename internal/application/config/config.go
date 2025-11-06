@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/caarlos0/env/v11"
@@ -36,6 +37,12 @@ func Load() (*Config, error) {
 	cfg, err := env.ParseAs[Config]()
 	if err != nil {
 		return nil, err
+	}
+
+	if !cfg.HTTP.CORSDevMode {
+		if cfg.HTTP.CORSAllowed == "*" {
+			return nil, fmt.Errorf("insecure cors allowed: %s", cfg.HTTP.CORSAllowed)
+		}
 	}
 
 	return &cfg, nil

@@ -1,34 +1,48 @@
 package api
 
 import (
-	"net/http"
-
-	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
+	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4/middleware"
 	"github.com/qrave1/Inboxer/internal/application/config"
 	"github.com/qrave1/Inboxer/internal/ports/api/handler"
 	"github.com/qrave1/Inboxer/internal/usecase"
 )
 
-// Router sets up HTTP routes and returns the router.
-func Router(cfg *config.Config, useCase *usecase.InboxUseCase) http.Handler {
-	r := chi.NewRouter()
+// Router sets up HTTP routes and returns the Echo instance.
+func Router(cfg *config.Config, useCase *usecase.InboxUseCase) *echo.Echo {
+	e := echo.New()
 
-	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
-	r.Use(middleware.Logger)
-	r.Use(middleware.Recoverer)
-	r.Use(CORS(cfg))
+	// Базовая конфигурация Echo
+	e.HideBanner = true
 
-	inboxHandler := handler.NewInboxHandler(useCase)
+	// Middleware
+	e.Use(middleware.RequestID())
+	e.Use(middleware.Recover())
+	e.Use(middleware.Logger())
+	e.Use(CORSMiddleware(cfg))
 
-	r.Route("/api", func(r chi.Router) {
-		r.Route("/items", func(r chi.Router) {
-			r.Get("/", inboxHandler.ListItems)
-			r.Get("/{id}", inboxHandler.GetItem)
-			r.Patch("/{id}/category", inboxHandler.UpdateCategory)
-		})
-	})
+	// API routes
+	apiGroup := e.Group("/api")
+	{
+		itemsGroup := apiGroup.Group("/items")
+		{
+			inboxHandler := handler.NewInboxHandler(useCase)
 
-	return r
+			// ListItems - требует только user_id
+			itemsGroup.GET("", inboxHandler.ListItems, ExtractUserIDMiddleware())
+
+			// Операции с конкретным item - требуют user_id и проверку прав доступа
+			// Применяем middleware через группу для всех операций с :id
+			itemOperationsGroup := itemsGroup.Group("/:id", ExtractUserIDMiddleware(), CheckItemOwnershipMiddleware(useCase))
+			{
+				itemOperationsGroup.GET("", inboxHandler.GetItem)
+				itemOperationsGroup.PATCH("", inboxHandler.UpdateText)
+				itemOperationsGroup.PATCH("/category", inboxHandler.UpdateCategory)
+				itemOperationsGroup.PATCH("/status", inboxHandler.UpdateStatus)
+				itemOperationsGroup.DELETE("", inboxHandler.DeleteItem)
+			}
+		}
+	}
+
+	return e
 }

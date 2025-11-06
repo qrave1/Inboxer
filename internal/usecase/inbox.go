@@ -16,6 +16,7 @@ type InboxRepository interface {
 	GetItem(id string) (*models.InboxItem, error)
 	ListItems(userID int64, limit int) ([]*models.InboxItem, error)
 	UpdateItem(item *models.InboxItem) error
+	DeleteItem(id string) error
 }
 
 // InboxUseCase handles business logic for inbox items.
@@ -89,6 +90,63 @@ func (uc *InboxUseCase) UpdateCategory(ctx context.Context, id string, category 
 	}
 
 	return item, nil
+}
+
+// UpdateText updates the text of an inbox item.
+func (uc *InboxUseCase) UpdateText(ctx context.Context, id string, text string) (*models.InboxItem, error) {
+	if id == "" {
+		return nil, fmt.Errorf("id cannot be empty")
+	}
+	if text == "" {
+		return nil, fmt.Errorf("text cannot be empty")
+	}
+
+	item, err := uc.repo.GetItem(id)
+	if err != nil {
+		return nil, fmt.Errorf("get item: %w", err)
+	}
+
+	item.Text = text
+	if err := uc.repo.UpdateItem(item); err != nil {
+		return nil, fmt.Errorf("update item: %w", err)
+	}
+
+	return item, nil
+}
+
+// UpdateStatus updates the status of an inbox item.
+func (uc *InboxUseCase) UpdateStatus(ctx context.Context, id string, status string) (*models.InboxItem, error) {
+	if id == "" {
+		return nil, fmt.Errorf("id cannot be empty")
+	}
+	if status == "" {
+		return nil, fmt.Errorf("status cannot be empty")
+	}
+
+	item, err := uc.repo.GetItem(id)
+	if err != nil {
+		return nil, fmt.Errorf("get item: %w", err)
+	}
+
+	item.Status = status
+	if err := uc.repo.UpdateItem(item); err != nil {
+		return nil, fmt.Errorf("update item: %w", err)
+	}
+
+	return item, nil
+}
+
+// DeleteItem deletes an inbox item.
+func (uc *InboxUseCase) DeleteItem(ctx context.Context, id string) error {
+	if id == "" {
+		return fmt.Errorf("id cannot be empty")
+	}
+
+	if err := uc.repo.DeleteItem(id); err != nil {
+		return fmt.Errorf("delete item: %w", err)
+	}
+
+	return nil
 }
 
 // CreateItemWithRules creates a new inbox item with rule processing.

@@ -35,5 +35,33 @@ export const inboxApi = {
         );
         return response.data;
     },
+
+    updateText: async (id: string, text: string, userId: number): Promise<InboxItem> => {
+        const response = await api.patch<InboxItem>(
+            `/api/items/${id}`,
+            {text},
+            {
+                params: {user_id: userId},
+            }
+        );
+        return response.data;
+    },
+
+    updateStatus: async (id: string, status: string, userId: number): Promise<InboxItem> => {
+        const response = await api.patch<InboxItem>(
+            `/api/items/${id}/status`,
+            {status},
+            {
+                params: {user_id: userId},
+            }
+        );
+        return response.data;
+    },
+
+    deleteItem: async (id: string, userId: number): Promise<void> => {
+        await api.delete(`/api/items/${id}`, {
+            params: {user_id: userId},
+        });
+    },
 };
 

@@ -156,6 +156,23 @@ func (r *Repository) UpdateItem(item *models.InboxItem) error {
 	})
 }
 
+func (r *Repository) DeleteItem(id string) error {
+	return r.db.Update(func(tx *bbolt.Tx) error {
+		bucket := tx.Bucket([]byte(InboxBucketName))
+		if bucket == nil {
+			return fmt.Errorf("inbox bucket not found")
+		}
+
+		key := []byte(id)
+		val := bucket.Get(key)
+		if val == nil {
+			return ErrNotFound
+		}
+
+		return bucket.Delete(key)
+	})
+}
+
 func (r *Repository) SaveReminder(reminder *models.Reminder) error {
 	return r.db.Update(func(tx *bbolt.Tx) error {
 		bucket := tx.Bucket([]byte(RemindersBucketName))

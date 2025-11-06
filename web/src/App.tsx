@@ -9,35 +9,60 @@ import '@mantine/notifications/styles.css';
 
 function App() {
   useEffect(() => {
-    // Ждем готовности Telegram Web App
-    const tg = (window as any).Telegram?.WebApp;
-    
-    if (tg) {
-      // Вызываем ready() чтобы уведомить Telegram о готовности
-      tg.ready();
-      tg.expand();
+    // Функция для инициализации Telegram с повторными попытками
+    const initWithRetry = (attempts = 0) => {
+      const maxAttempts = 10;
+      const delay = 100; // 100ms между попытками
       
-      // Пробуем инициализировать сразу
-      initTelegram();
+      const tg = (window as any).Telegram?.WebApp;
       
-      // Также подписываемся на события для обновления данных
-      const handleEvent = () => {
-        initTelegram();
-      };
-      
-      tg.onEvent('viewportChanged', handleEvent);
-      tg.onEvent('themeChanged', handleEvent);
-      
-      return () => {
-        if (tg.offEvent) {
-          tg.offEvent('viewportChanged', handleEvent);
-          tg.offEvent('themeChanged', handleEvent);
+      if (tg) {
+        // Вызываем ready() чтобы уведомить Telegram о готовности
+        tg.ready();
+        tg.expand();
+        
+        // Пробуем инициализировать
+        const userId = initTelegram();
+        
+        // Если не получилось и есть попытки, пробуем еще раз
+        if (!userId && attempts < maxAttempts) {
+          setTimeout(() => initWithRetry(attempts + 1), delay);
+          return;
         }
-      };
-    } else {
-      // Если Telegram Web App недоступен (например, открыто в браузере), пробуем инициализировать через SDK
-      initTelegram();
-    }
+        
+        // Также подписываемся на события для обновления данных
+        const handleEvent = () => {
+          initTelegram();
+        };
+        
+        tg.onEvent('viewportChanged', handleEvent);
+        tg.onEvent('themeChanged', handleEvent);
+        
+        return () => {
+          if (tg.offEvent) {
+            tg.offEvent('viewportChanged', handleEvent);
+            tg.offEvent('themeChanged', handleEvent);
+          }
+        };
+      } else {
+        // Если Telegram Web App недоступен, пробуем инициализировать через SDK
+        const userId = initTelegram();
+        
+        // Если не получилось и есть попытки, пробуем еще раз
+        if (!userId && attempts < maxAttempts) {
+          setTimeout(() => initWithRetry(attempts + 1), delay);
+        }
+      }
+    };
+    
+    // Начинаем инициализацию с небольшой задержкой для гарантии готовности Telegram
+    const timeoutId = setTimeout(() => {
+      initWithRetry();
+    }, 50);
+    
+    return () => {
+      clearTimeout(timeoutId);
+    };
   }, []);
 
   return (

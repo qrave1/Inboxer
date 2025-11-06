@@ -1,25 +1,31 @@
 import { useEffect, useState } from 'react';
-import { Card, Text, Badge, ActionIcon, Group, ScrollArea, Button, Menu, LoadingOverlay, Collapse } from '@mantine/core';
-import { IconCategory, IconRefresh, IconChevronDown, IconChevronUp } from '@tabler/icons-react';
+import { Card, Text, Badge, ActionIcon, Group, ScrollArea, Button, Menu, LoadingOverlay, Collapse, TextInput, Modal } from '@mantine/core';
+import { IconCategory, IconRefresh, IconChevronDown, IconChevronUp, IconEdit, IconTrash, IconCheck } from '@tabler/icons-react';
 import { useMediaQuery } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
+import { useDisclosure } from '@mantine/hooks';
 import type { InboxItem } from '../types';
 import { inboxApi } from '../api/client';
 import { getTelegramUserId } from '../utils/telegram';
+import { formatError } from '../utils/errorFormatter';
 
 interface ItemCardProps {
   item: InboxItem;
   onCategoryChange: (itemId: string, newCategory: string) => void;
+  onEdit: (item: InboxItem) => void;
+  onDelete: (itemId: string) => void;
+  onComplete: (itemId: string) => void;
 }
 
-function ItemCard({ item, onCategoryChange }: ItemCardProps) {
-  const categories = ['inbox', 'health', 'meeting', 'shopping', 'important'];
+function ItemCard({ item, onCategoryChange, onEdit, onDelete, onComplete }: ItemCardProps) {
+  const categories = ['inbox', 'important', 'health', 'meeting', 'shopping', 'misc'];
   const categoryColors: Record<string, string> = {
     inbox: 'gray',
     health: 'red',
     meeting: 'blue',
     shopping: 'green',
     important: 'orange',
+    misc: 'violet',
   };
 
   const categoryNames: Record<string, string> = {
@@ -28,6 +34,7 @@ function ItemCard({ item, onCategoryChange }: ItemCardProps) {
     meeting: 'Встречи',
     shopping: 'Покупки',
     important: 'Важно',
+    misc: 'Всякое',
   };
 
   return (
@@ -47,25 +54,50 @@ function ItemCard({ item, onCategoryChange }: ItemCardProps) {
         <Badge color={categoryColors[item.category] || 'gray'} variant="light" size="sm">
           {categoryNames[item.category] || item.category}
         </Badge>
-        <Menu shadow="md" width={200}>
-          <Menu.Target>
-            <ActionIcon variant="subtle" color="blue" size="sm">
-              <IconCategory size={16} />
-            </ActionIcon>
-          </Menu.Target>
-          <Menu.Dropdown>
-            <Menu.Label>Изменить категорию</Menu.Label>
-            {categories.map((category) => (
+        <Group gap="xs">
+          <Menu shadow="md" width={200}>
+            <Menu.Target>
+              <ActionIcon variant="subtle" color="blue" size="sm">
+                <IconCategory size={16} />
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Label>Изменить категорию</Menu.Label>
+              {categories.map((category) => (
+                <Menu.Item
+                  key={category}
+                  onClick={() => onCategoryChange(item.id, category)}
+                  disabled={item.category === category}
+                >
+                  {categoryNames[category]}
+                </Menu.Item>
+              ))}
+              <Menu.Divider />
               <Menu.Item
-                key={category}
-                onClick={() => onCategoryChange(item.id, category)}
-                disabled={item.category === category}
+                leftSection={<IconEdit size={14} />}
+                onClick={() => onEdit(item)}
               >
-                {categoryNames[category]}
+                Редактировать
               </Menu.Item>
-            ))}
-          </Menu.Dropdown>
-        </Menu>
+              {item.status !== 'done' && (
+                <Menu.Item
+                  leftSection={<IconCheck size={14} />}
+                  onClick={() => onComplete(item.id)}
+                  color="green"
+                >
+                  Выполнить
+                </Menu.Item>
+              )}
+              <Menu.Item
+                leftSection={<IconTrash size={14} />}
+                onClick={() => onDelete(item.id)}
+                color="red"
+              >
+                Удалить
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+        </Group>
       </Group>
     </Card>
   );
@@ -75,13 +107,16 @@ interface ColumnProps {
   title: string;
   items: InboxItem[];
   onCategoryChange: (itemId: string, newCategory: string) => void;
+  onEdit: (item: InboxItem) => void;
+  onDelete: (itemId: string) => void;
+  onComplete: (itemId: string) => void;
   color?: string;
   category: string;
   isExpanded: boolean;
   onToggle: () => void;
 }
 
-function Column({ title, items, onCategoryChange, color = 'blue', isMobile, category, isExpanded, onToggle }: ColumnProps & { isMobile: boolean }) {
+function Column({ title, items, onCategoryChange, onEdit, onDelete, onComplete, color = 'blue', isMobile, category, isExpanded, onToggle }: ColumnProps & { isMobile: boolean }) {
   const isEmpty = items.length === 0;
 
   return (
@@ -117,7 +152,14 @@ function Column({ title, items, onCategoryChange, color = 'blue', isMobile, cate
               </Text>
             ) : (
               items.map((item) => (
-                <ItemCard key={item.id} item={item} onCategoryChange={onCategoryChange} />
+                <ItemCard 
+                  key={item.id} 
+                  item={item} 
+                  onCategoryChange={onCategoryChange}
+                  onEdit={onEdit}
+                  onDelete={onDelete}
+                  onComplete={onComplete}
+                />
               ))
             )}
           </ScrollArea>
@@ -165,11 +207,9 @@ export function InboxBoard() {
       const data = await inboxApi.listItems(userId, 100);
       setItems(data);
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Не удалось загрузить события';
-      
       notifications.show({
         title: 'Ошибка загрузки',
-        message: errorMessage,
+        message: formatError(err),
         color: 'red',
       });
     } finally {
@@ -178,7 +218,21 @@ export function InboxBoard() {
   };
 
   useEffect(() => {
-    loadItems();
+    // Ждем инициализации Telegram перед загрузкой данных
+    const checkAndLoad = () => {
+      const userId = getTelegramUserId();
+      if (userId) {
+        loadItems();
+      } else {
+        // Пробуем еще раз через небольшую задержку
+        setTimeout(checkAndLoad, 100);
+      }
+    };
+    
+    // Небольшая задержка для гарантии готовности Telegram
+    const timeoutId = setTimeout(checkAndLoad, 200);
+    
+    return () => clearTimeout(timeoutId);
   }, []);
 
   const handleCategoryChange = async (itemId: string, newCategory: string) => {
@@ -202,11 +256,15 @@ export function InboxBoard() {
     } catch (err) {
       notifications.show({
         title: 'Ошибка',
-        message: err instanceof Error ? err.message : 'Не удалось изменить категорию',
+        message: formatError(err),
         color: 'red',
       });
     }
   };
+
+  const [editingItem, setEditingItem] = useState<InboxItem | null>(null);
+  const [editText, setEditText] = useState('');
+  const [opened, { open, close }] = useDisclosure(false);
 
   const categoryColors: Record<string, string> = {
     inbox: 'gray',
@@ -214,21 +272,120 @@ export function InboxBoard() {
     meeting: 'blue',
     shopping: 'green',
     important: 'orange',
+    misc: 'violet',
   };
 
-  const categories = ['inbox', 'health', 'meeting', 'shopping', 'important'];
+  const categories = ['inbox', 'important', 'health', 'meeting', 'shopping', 'misc'];
   const categoryNames: Record<string, string> = {
     inbox: 'Inbox',
     health: 'Здоровье',
     meeting: 'Встречи',
     shopping: 'Покупки',
     important: 'Важно',
+    misc: 'Всякое',
+  };
+
+  const handleEdit = (item: InboxItem) => {
+    setEditingItem(item);
+    setEditText(item.text);
+    open();
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingItem) return;
+    
+    try {
+      const userId = getTelegramUserId();
+      if (!userId) {
+        notifications.show({
+          title: 'Ошибка',
+          message: 'User ID не доступен',
+          color: 'red',
+        });
+        return;
+      }
+      await inboxApi.updateText(editingItem.id, editText, userId);
+      await loadItems();
+      close();
+      setEditingItem(null);
+      notifications.show({
+        title: 'Успешно',
+        message: 'Событие обновлено',
+        color: 'green',
+      });
+    } catch (err) {
+      notifications.show({
+        title: 'Ошибка',
+        message: formatError(err),
+        color: 'red',
+      });
+    }
+  };
+
+  const handleDelete = async (itemId: string) => {
+    if (!confirm('Вы уверены, что хотите удалить это событие?')) {
+      return;
+    }
+    
+    try {
+      const userId = getTelegramUserId();
+      if (!userId) {
+        notifications.show({
+          title: 'Ошибка',
+          message: 'User ID не доступен',
+          color: 'red',
+        });
+        return;
+      }
+      await inboxApi.deleteItem(itemId, userId);
+      await loadItems();
+      notifications.show({
+        title: 'Успешно',
+        message: 'Событие удалено',
+        color: 'green',
+      });
+    } catch (err) {
+      notifications.show({
+        title: 'Ошибка',
+        message: formatError(err),
+        color: 'red',
+      });
+    }
+  };
+
+  const handleComplete = async (itemId: string) => {
+    try {
+      const userId = getTelegramUserId();
+      if (!userId) {
+        notifications.show({
+          title: 'Ошибка',
+          message: 'User ID не доступен',
+          color: 'red',
+        });
+        return;
+      }
+      await inboxApi.updateStatus(itemId, 'done', userId);
+      await loadItems();
+      notifications.show({
+        title: 'Успешно',
+        message: 'Задача выполнена',
+        color: 'green',
+      });
+    } catch (err) {
+      notifications.show({
+        title: 'Ошибка',
+        message: formatError(err),
+        color: 'red',
+      });
+    }
   };
 
   const itemsByCategory = categories.reduce((acc, category) => {
-    acc[category] = items.filter((item) => item.category === category);
+    acc[category] = items.filter((item) => item.category === category && item.status !== 'done');
     return acc;
   }, {} as Record<string, InboxItem[]>);
+
+  const doneItems = items.filter((item) => item.status === 'done');
 
   return (
     <div style={{ position: 'relative', height: '100vh', overflow: 'hidden' }}>
@@ -253,12 +410,32 @@ export function InboxBoard() {
             title={categoryNames[category]}
             items={itemsByCategory[category] || []}
             onCategoryChange={handleCategoryChange}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            onComplete={handleComplete}
             color={categoryColors[category]}
             isMobile={isMobile}
             isExpanded={expandedCategories.has(category)}
             onToggle={() => toggleCategory(category)}
           />
         ))}
+        
+        {/* Колонка выполненных задач */}
+        {doneItems.length > 0 && (
+          <Column
+            category="done"
+            title="Выполнено"
+            items={doneItems}
+            onCategoryChange={handleCategoryChange}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            onComplete={handleComplete}
+            color="gray"
+            isMobile={isMobile}
+            isExpanded={expandedCategories.has('done')}
+            onToggle={() => toggleCategory('done')}
+          />
+        )}
       </div>
       
       <Group gap="xs" style={{ position: 'fixed', bottom: '20px', right: '20px', zIndex: 1000 }}>
@@ -270,6 +447,23 @@ export function InboxBoard() {
           Обновить
         </Button>
       </Group>
+
+      <Modal opened={opened} onClose={close} title="Редактировать событие" centered>
+        <TextInput
+          label="Текст события"
+          value={editText}
+          onChange={(e) => setEditText(e.currentTarget.value)}
+          mb="md"
+        />
+        <Group justify="flex-end">
+          <Button variant="subtle" onClick={close}>
+            Отмена
+          </Button>
+          <Button onClick={handleSaveEdit}>
+            Сохранить
+          </Button>
+        </Group>
+      </Modal>
     </div>
   );
 }
