@@ -12,9 +12,16 @@ import (
 )
 
 func Setup(cfg *config.Config) {
-	//stdoutHandler := slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})
+	tintHandler := tint.NewHandler(os.Stdout, &tint.Options{
+		Level: slog.LevelInfo,
+		ReplaceAttr: func(_ []string, attr slog.Attr) slog.Attr {
+			if attr.Key == "service" {
+				return slog.Attr{}
+			}
 
-	tintHandler := tint.NewHandler(os.Stdout, &tint.Options{Level: slog.LevelInfo})
+			return attr
+		},
+	})
 
 	var handlers []slog.Handler
 	handlers = append(handlers, tintHandler)
@@ -29,6 +36,6 @@ func Setup(cfg *config.Config) {
 		handlers = append(handlers, tgHandler)
 	}
 
-	logger := slog.New(multi.Fanout(handlers...))
+	logger := slog.New(multi.Fanout(handlers...)).With(slog.String("service", "inboxer"))
 	slog.SetDefault(logger)
 }

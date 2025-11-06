@@ -10,6 +10,7 @@ type InboxerRepository interface {
 	SaveItem(item *models.InboxItem) error
 	GetItem(id string) (*models.InboxItem, error)
 	ListItems(userID int64, limit int) ([]*models.InboxItem, error)
+	UpdateItem(item *models.InboxItem) error
 
 	SaveReminder(reminder *models.Reminder) error
 	GetPendingReminders(before time.Time) ([]*models.Reminder, error)

@@ -4,20 +4,24 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"time"
 
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 	"github.com/google/uuid"
 	"github.com/qrave1/Inboxer/internal/application/config"
 	"github.com/qrave1/Inboxer/internal/models"
-	"github.com/qrave1/Inboxer/internal/rule"
-	"github.com/qrave1/Inboxer/internal/storage"
+	"github.com/qrave1/Inboxer/internal/usecase"
+	"github.com/qrave1/Inboxer/internal/usecase/rule"
 )
 
+type ReminderRepository interface {
+	SaveReminder(reminder *models.Reminder) error
+}
+
 type Handler struct {
-	bot        *tgbotapi.BotAPI
-	repo       *storage.Repository
-	ruleEngine *rule.Engine
+	bot          *tgbotapi.BotAPI
+	inboxUseCase *usecase.InboxUseCase
+	reminderRepo ReminderRepository
+	ruleEngine   *rule.Engine
 
 	isWhitelist func(int64) bool
 }
@@ -25,14 +29,16 @@ type Handler struct {
 func NewHandler(
 	cfg *config.Config,
 	bot *tgbotapi.BotAPI,
-	repo *storage.Repository,
+	inboxUseCase *usecase.InboxUseCase,
+	reminderRepo ReminderRepository,
 	ruleEngine *rule.Engine,
 ) (*Handler, error) {
 	return &Handler{
-		bot:         bot,
-		repo:        repo,
-		ruleEngine:  ruleEngine,
-		isWhitelist: WhitelistFunc(cfg.Bot.Whitelist),
+		bot:          bot,
+		inboxUseCase: inboxUseCase,
+		reminderRepo: reminderRepo,
+		ruleEngine:   ruleEngine,
+		isWhitelist:  WhitelistFunc(cfg.Bot.Whitelist),
 	}, nil
 }
 
@@ -110,32 +116,21 @@ func (h *Handler) handleMessage(msg *tgbotapi.Message) error {
 		return h.sendMessage(userID, "Пожалуйста, отправьте текстовое сообщение.")
 	}
 
-	item := &models.InboxItem{
-		ID:        uuid.New().String(),
-		UserID:    userID,
-		Text:      text,
-		CreatedAt: time.Now(),
-		Status:    "active",
+	item, err := h.inboxUseCase.CreateItemWithRules(context.Background(), userID, text, h.ruleEngine)
+	if err != nil {
+		return fmt.Errorf("create item: %w", err)
 	}
 
-	result := h.ruleEngine.Process(text)
-	item.Category = result.Category
-	item.RemindAt = result.RemindAt
-
-	if err := h.repo.SaveItem(item); err != nil {
-		return fmt.Errorf(" save item: %w", err)
-	}
-
-	if result.RemindAt != nil {
+	if item.RemindAt != nil {
 		reminder := &models.Reminder{
 			ID:          uuid.New().String(),
 			InboxItemID: item.ID,
 			UserID:      userID,
-			RemindAt:    *result.RemindAt,
+			RemindAt:    *item.RemindAt,
 			Triggered:   false,
 		}
 
-		if err := h.repo.SaveReminder(reminder); err != nil {
+		if err := h.reminderRepo.SaveReminder(reminder); err != nil {
 			slog.Warn(" save reminder",
 				slog.String("reminder_id", reminder.ID),
 				slog.String("inbox_item_id", reminder.InboxItemID),
@@ -146,7 +141,7 @@ func (h *Handler) handleMessage(msg *tgbotapi.Message) error {
 			confirmMsg := fmt.Sprintf(
 				"✅ Сообщение сохранено!\n\nКатегория: %s\nНапоминание: %s",
 				item.Category,
-				result.RemindAt.Format("15:04 02.01.2006"),
+				item.RemindAt.Format("15:04 02.01.2006"),
 			)
 			return h.sendMessage(userID, confirmMsg)
 		}
@@ -157,9 +152,9 @@ func (h *Handler) handleMessage(msg *tgbotapi.Message) error {
 }
 
 func (h *Handler) handleListCommand(userID int64) error {
-	items, err := h.repo.ListItems(userID, 10)
+	items, err := h.inboxUseCase.ListItems(context.Background(), userID, 10)
 	if err != nil {
-		return fmt.Errorf(" list items: %w", err)
+		return fmt.Errorf("list items: %w", err)
 	}
 
 	if len(items) == 0 {

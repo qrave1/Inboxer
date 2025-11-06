@@ -1,0 +1,120 @@
+package usecase
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/qrave1/Inboxer/internal/models"
+	"github.com/qrave1/Inboxer/internal/usecase/rule"
+)
+
+// InboxRepository defines the interface for inbox item operations.
+type InboxRepository interface {
+	SaveItem(item *models.InboxItem) error
+	GetItem(id string) (*models.InboxItem, error)
+	ListItems(userID int64, limit int) ([]*models.InboxItem, error)
+	UpdateItem(item *models.InboxItem) error
+}
+
+// InboxUseCase handles business logic for inbox items.
+type InboxUseCase struct {
+	repo InboxRepository
+}
+
+// NewInboxUseCase creates a new InboxUseCase instance.
+func NewInboxUseCase(repo InboxRepository) *InboxUseCase {
+	return &InboxUseCase{
+		repo: repo,
+	}
+}
+
+// CreateItem creates a new inbox item.
+func (uc *InboxUseCase) CreateItem(ctx context.Context, item *models.InboxItem) error {
+	if item.Text == "" {
+		return fmt.Errorf("text cannot be empty")
+	}
+	if item.UserID == 0 {
+		return fmt.Errorf("user_id cannot be zero")
+	}
+	if item.Status == "" {
+		item.Status = "active"
+	}
+
+	return uc.repo.SaveItem(item)
+}
+
+// GetItem retrieves an inbox item by ID.
+func (uc *InboxUseCase) GetItem(ctx context.Context, id string) (*models.InboxItem, error) {
+	if id == "" {
+		return nil, fmt.Errorf("id cannot be empty")
+	}
+
+	return uc.repo.GetItem(id)
+}
+
+// ListItems retrieves a list of inbox items for a user.
+func (uc *InboxUseCase) ListItems(ctx context.Context, userID int64, limit int) ([]*models.InboxItem, error) {
+	if userID == 0 {
+		return nil, fmt.Errorf("user_id cannot be zero")
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	return uc.repo.ListItems(userID, limit)
+}
+
+// UpdateCategory updates the category of an inbox item.
+func (uc *InboxUseCase) UpdateCategory(ctx context.Context, id string, category string) (*models.InboxItem, error) {
+	if id == "" {
+		return nil, fmt.Errorf("id cannot be empty")
+	}
+	if category == "" {
+		return nil, fmt.Errorf("category cannot be empty")
+	}
+
+	item, err := uc.repo.GetItem(id)
+	if err != nil {
+		return nil, fmt.Errorf("get item: %w", err)
+	}
+
+	item.Category = category
+	if err := uc.repo.UpdateItem(item); err != nil {
+		return nil, fmt.Errorf("update item: %w", err)
+	}
+
+	return item, nil
+}
+
+// CreateItemWithRules creates a new inbox item with rule processing.
+func (uc *InboxUseCase) CreateItemWithRules(ctx context.Context, userID int64, text string, ruleEngine *rule.Engine) (*models.InboxItem, error) {
+	if text == "" {
+		return nil, fmt.Errorf("text cannot be empty")
+	}
+	if userID == 0 {
+		return nil, fmt.Errorf("user_id cannot be zero")
+	}
+
+	result := ruleEngine.Process(text)
+
+	item := &models.InboxItem{
+		ID:        uuid.New().String(),
+		UserID:    userID,
+		Text:      text,
+		Category:  result.Category,
+		CreatedAt: time.Now(),
+		Status:    "active",
+		RemindAt:  result.RemindAt,
+	}
+
+	if err := uc.repo.SaveItem(item); err != nil {
+		return nil, fmt.Errorf("save item: %w", err)
+	}
+
+	return item, nil
+}

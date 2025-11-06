@@ -1,0 +1,39 @@
+import axios from 'axios';
+import type {InboxItem, UpdateCategoryRequest} from '../types';
+
+const API_BASE_URL = import.meta.env.VITE_API_URL;
+
+const api = axios.create({
+    baseURL: API_BASE_URL,
+    headers: {
+        'Content-Type': 'application/json',
+    },
+});
+
+export const inboxApi = {
+    listItems: async (userId: number, limit: number = 10): Promise<InboxItem[]> => {
+        const response = await api.get<InboxItem[]>('/api/items', {
+            params: {user_id: userId, limit},
+        });
+        return response.data;
+    },
+
+    getItem: async (id: string, userId: number): Promise<InboxItem> => {
+        const response = await api.get<InboxItem>(`/api/items/${id}`, {
+            params: {user_id: userId},
+        });
+        return response.data;
+    },
+
+    updateCategory: async (id: string, category: string, userId: number): Promise<InboxItem> => {
+        const response = await api.patch<InboxItem>(
+            `/api/items/${id}/category`,
+            {category} as UpdateCategoryRequest,
+            {
+                params: {user_id: userId},
+            }
+        );
+        return response.data;
+    },
+};
+

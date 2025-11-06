@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/qrave1/Inboxer/internal/adapters/storage"
 	"github.com/qrave1/Inboxer/internal/models"
-	"github.com/qrave1/Inboxer/internal/storage"
 )
 
 type NotificationSender interface {

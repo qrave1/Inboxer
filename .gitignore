@@ -13,6 +13,8 @@
 
 # Dependency directories
 vendor/
+node_modules/
+dist/
 
 # Go workspace file
 go.work
@@ -33,4 +35,4 @@ data/
 *.db
 
 .env
-
+.env.production
