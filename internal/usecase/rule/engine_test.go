@@ -3,6 +3,7 @@ package rule
 import (
 	"testing"
 	"time"
+	"github.com/qrave1/Inboxer/internal/application/clock"
 )
 
 func TestNewEngine(t *testing.T) {
@@ -119,7 +120,7 @@ func TestEngine_Process(t *testing.T) {
 				t.Errorf("Process() RemindAt = %v, wantRemindAt %v", result.RemindAt != nil, tt.wantRemindAt)
 			}
 			if tt.wantRemindAt && result.RemindAt != nil {
-				expectedTime := time.Now().Add(tt.wantRemindIn)
+				expectedTime := clock.Now().Add(tt.wantRemindIn)
 				delta := expectedTime.Sub(*result.RemindAt)
 				if delta < 0 {
 					delta = -delta
@@ -134,7 +135,7 @@ func TestEngine_Process(t *testing.T) {
 
 func TestEngine_Process_TimeParsing(t *testing.T) {
 	engine, _ := NewEngine()
-	now := time.Now()
+	now := clock.Now()
 
 	tests := []struct {
 		name         string
@@ -289,7 +290,7 @@ func TestEngine_Process_TimeParsing(t *testing.T) {
 
 func TestEngine_Process_TimeShift(t *testing.T) {
 	engine, _ := NewEngine()
-	now := time.Now()
+	now := clock.Now()
 
 	tests := []struct {
 		name         string
@@ -454,7 +455,7 @@ func TestEngine_applyAction(t *testing.T) {
 				t.Errorf("applyAction() RemindAt = %v, wantRemindAt %v", result.RemindAt != nil, tt.wantRemindAt)
 			}
 			if tt.wantRemindAt && result.RemindAt != nil {
-				expectedTime := time.Now().Add(tt.wantRemindIn)
+				expectedTime := clock.Now().Add(tt.wantRemindIn)
 				delta := expectedTime.Sub(*result.RemindAt)
 				if delta < 0 {
 					delta = -delta

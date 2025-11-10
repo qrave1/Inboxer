@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/qrave1/Inboxer/internal/adapters/storage"
+	"github.com/qrave1/Inboxer/internal/application/clock"
 	"github.com/qrave1/Inboxer/internal/models"
 )
 
@@ -58,7 +59,7 @@ func (e *Engine) Start(ctx context.Context) error {
 }
 
 func (e *Engine) checkReminders(ctx context.Context) error {
-	now := time.Now()
+	now := clock.Now()
 	reminders, err := e.repo.GetPendingReminders(now)
 	if err != nil {
 		return fmt.Errorf(" get pending reminder: %w", err)

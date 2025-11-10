@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/qrave1/Inboxer/internal/application/clock"
 )
 
 type Engine struct {
@@ -59,7 +61,7 @@ func (e *Engine) applyAction(action Action) Result {
 	if action.RemindIn != "" {
 		duration, err := ParseRemindIn(action.RemindIn)
 		if err == nil && duration > 0 {
-			remindAt := time.Now().Add(duration)
+			remindAt := clock.Now().Add(duration)
 			result.RemindAt = &remindAt
 		}
 	}
@@ -72,7 +74,7 @@ func (e *Engine) applyAction(action Action) Result {
 }
 
 func (e *Engine) parseTimeFromText(text string) *time.Time {
-	now := time.Now()
+	now := clock.Now()
 	textLower := strings.ToLower(text)
 
 	timePattern := regexp.MustCompile(`в\s+(\d{1,2})(?:[:.](\d{2}))?`)

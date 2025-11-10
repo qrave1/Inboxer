@@ -3,9 +3,9 @@ package usecase
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/google/uuid"
+	"github.com/qrave1/Inboxer/internal/application/clock"
 	"github.com/qrave1/Inboxer/internal/models"
 	"github.com/qrave1/Inboxer/internal/usecase/rule"
 )
@@ -165,7 +165,7 @@ func (uc *InboxUseCase) CreateItemWithRules(ctx context.Context, userID int64, t
 		UserID:    userID,
 		Text:      text,
 		Category:  result.Category,
-		CreatedAt: time.Now(),
+		CreatedAt: clock.Now(),
 		Status:    "active",
 		RemindAt:  result.RemindAt,
 	}
