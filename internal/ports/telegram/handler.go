@@ -1,4 +1,4 @@
-package bot
+package telegram
 
 import (
 	"context"
@@ -48,12 +48,12 @@ func (h *Handler) Start(ctx context.Context) error {
 
 	updates := h.bot.GetUpdatesChan(u)
 
-	slog.Info("bot handler started")
+	slog.Info("telegram handler started")
 
 	for {
 		select {
 		case <-ctx.Done():
-			slog.Info("bot handler stopped")
+			slog.Info("telegram handler stopped")
 			return ctx.Err()
 		case update := <-updates:
 			if err := h.handleUpdate(update); err != nil {

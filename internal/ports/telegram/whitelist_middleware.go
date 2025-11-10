@@ -1,4 +1,4 @@
-package bot
+package telegram
 
 func WhitelistFunc(whitelist []int64) func(userID int64) bool {
 	return func(userID int64) bool {

@@ -72,7 +72,11 @@ function ItemCard({ item, onCategoryChange, onEdit, onDelete, onComplete, onRemi
             <Menu.Dropdown>
               <DateTimePicker
                 value={item.remind_at ? new Date(item.remind_at) : null}
-                onChange={(value) => onRemindAtChange(item.id, value as Date)}
+                onChange={(value) => {
+                    if (value) {
+                        onRemindAtChange(item.id, new Date(value))
+                    }
+                }}
                 label="Напомнить в"
               />
             </Menu.Dropdown>

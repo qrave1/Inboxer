@@ -74,7 +74,7 @@ export const inboxApi = {
 
             const response = await api.patch<InboxItem>(
 
-                `/http/items/${id}/remind_at`,
+                `/api/items/${id}/remind_at`,
 
                 { remind_at: remindAt },
 

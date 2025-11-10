@@ -22,7 +22,7 @@ func Router(cfg *config.Config, useCase *usecase.InboxUseCase) *echo.Echo {
 	e.Use(CORSMiddleware(cfg))
 
 	// API routes
-	apiGroup := e.Group("/http")
+	apiGroup := e.Group("/api")
 	{
 		itemsGroup := apiGroup.Group("/items")
 		{
