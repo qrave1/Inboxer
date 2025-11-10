@@ -66,12 +66,12 @@ func (h *Handler) Start(ctx context.Context) error {
 }
 
 func (h *Handler) handleUpdate(update tgbotapi.Update) error {
-	if !h.isWhitelist(update.Message.Chat.ID) {
-		return h.sendMessage(update.Message.Chat.ID, "🔴Запрещено🔴")
-	}
-
 	if update.Message == nil {
 		return nil
+	}
+
+	if !h.isWhitelist(update.Message.Chat.ID) {
+		return h.sendMessage(update.Message.Chat.ID, "🔴Запрещено🔴")
 	}
 
 	msg := update.Message

@@ -11,8 +11,9 @@ import (
 
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 	"github.com/qrave1/Inboxer/internal/adapters/storage"
-	"github.com/qrave1/Inboxer/internal/ports/api"
-	bot2 "github.com/qrave1/Inboxer/internal/ports/bot"
+	"github.com/qrave1/Inboxer/internal/application/clock"
+	"github.com/qrave1/Inboxer/internal/ports/bot"
+	"github.com/qrave1/Inboxer/internal/ports/http"
 	"github.com/qrave1/Inboxer/internal/usecase/reminder"
 	"github.com/qrave1/Inboxer/internal/usecase/rule"
 
@@ -67,7 +68,9 @@ func main() {
 		}
 	}()
 
-	ruleEngine, err := rule.NewEngine()
+	appClock := clock.New(cfg.Timezone.Offset)
+
+	ruleEngine, err := rule.NewEngine(appClock)
 	if err != nil {
 		slog.Error(" create rule engine",
 			slog.String("error", err.Error()),
@@ -88,10 +91,10 @@ func main() {
 		slog.Int64("bot_id", b.Self.ID),
 	)
 
-	inboxUseCase := usecase.NewInboxUseCase(repo)
-	httpServer := api.NewServer(cfg, inboxUseCase)
+	inboxUseCase := usecase.NewInboxUseCase(repo, appClock)
+	httpServer := http.NewServer(cfg, inboxUseCase)
 
-	botHandler, err := bot2.NewHandler(cfg, b, inboxUseCase, repo, ruleEngine)
+	botHandler, err := bot.NewHandler(cfg, b, inboxUseCase, repo, ruleEngine)
 	if err != nil {
 		slog.Error(" create bot handler",
 			slog.String("error", err.Error()),
@@ -99,9 +102,9 @@ func main() {
 		os.Exit(1)
 	}
 
-	notificationSender := bot2.NewNotificationSender(b)
+	notificationSender := bot.NewNotificationSender(b)
 
-	remindersEngine := reminder.NewEngine(repo, notificationSender, cfg.Reminders.Interval)
+	remindersEngine := reminder.NewEngine(repo, notificationSender, cfg.Reminders.Interval, appClock)
 
 	go func() {
 		if err := remindersEngine.Start(ctx); err != nil && !errors.Is(err, context.Canceled) {

@@ -27,6 +27,10 @@ type Config struct {
 		CORSDevMode bool   `env:"HTTP_CORS_DEV_MODE" envDefault:"false"`
 	}
 
+	Timezone struct {
+		Offset int `env:"TIMEZONE_OFFSET" envDefault:"3"`
+	}
+
 	Logger struct {
 		TelegramToken string `env:"LOGGER_TELEGRAM_TOKEN"`
 		TelegramUser  string `env:"LOGGER_TELEGRAM_USER"`

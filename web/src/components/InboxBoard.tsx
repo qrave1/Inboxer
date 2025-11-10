@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Card, Text, Badge, ActionIcon, Group, ScrollArea, Button, Menu, LoadingOverlay, Collapse, TextInput, Modal } from '@mantine/core';
-import { IconCategory, IconRefresh, IconChevronDown, IconChevronUp, IconEdit, IconTrash, IconCheck } from '@tabler/icons-react';
+import { IconCategory, IconRefresh, IconChevronDown, IconChevronUp, IconEdit, IconTrash, IconCheck, IconBell } from '@tabler/icons-react';
 import { useMediaQuery } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useDisclosure } from '@mantine/hooks';
@@ -8,6 +8,7 @@ import type { InboxItem } from '../types';
 import { inboxApi } from '../api/client';
 import { getTelegramUserId } from '../utils/telegram';
 import { formatError } from '../utils/errorFormatter';
+import { DateTimePicker } from '@mantine/dates';
 
 interface ItemCardProps {
   item: InboxItem;
@@ -15,16 +16,20 @@ interface ItemCardProps {
   onEdit: (item: InboxItem) => void;
   onDelete: (itemId: string) => void;
   onComplete: (itemId: string) => void;
+  onRemindAtChange: (itemId: string, newRemindAt: Date) => void;
 }
 
-function ItemCard({ item, onCategoryChange, onEdit, onDelete, onComplete }: ItemCardProps) {
-  const categories = ['inbox', 'important', 'health', 'meeting', 'shopping', 'misc'];
+function ItemCard({ item, onCategoryChange, onEdit, onDelete, onComplete, onRemindAtChange }: ItemCardProps) {
+  const categories = ['inbox', 'important', 'health', 'meeting', 'shopping', 'work', 'programming', 'pet-projects', 'misc'];
   const categoryColors: Record<string, string> = {
     inbox: 'gray',
     health: 'red',
     meeting: 'blue',
     shopping: 'green',
     important: 'orange',
+    work: 'cyan',
+    programming: 'indigo',
+    'pet-projects': 'pink',
     misc: 'violet',
   };
 
@@ -34,6 +39,9 @@ function ItemCard({ item, onCategoryChange, onEdit, onDelete, onComplete }: Item
     meeting: 'Встречи',
     shopping: 'Покупки',
     important: 'Важно',
+    work: 'Работа',
+    programming: 'Программирование',
+    'pet-projects': 'Пет-проекты',
     misc: 'Всякое',
   };
 
@@ -55,6 +63,20 @@ function ItemCard({ item, onCategoryChange, onEdit, onDelete, onComplete }: Item
           {categoryNames[item.category] || item.category}
         </Badge>
         <Group gap="xs">
+          <Menu shadow="md" width={300}>
+            <Menu.Target>
+              <ActionIcon variant="subtle" color="blue" size="sm">
+                <IconBell size={16} />
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <DateTimePicker
+                value={item.remind_at ? new Date(item.remind_at) : null}
+                onChange={(value) => onRemindAtChange(item.id, value as Date)}
+                label="Напомнить в"
+              />
+            </Menu.Dropdown>
+          </Menu>
           <Menu shadow="md" width={200}>
             <Menu.Target>
               <ActionIcon variant="subtle" color="blue" size="sm">
@@ -110,13 +132,14 @@ interface ColumnProps {
   onEdit: (item: InboxItem) => void;
   onDelete: (itemId: string) => void;
   onComplete: (itemId: string) => void;
+  onRemindAtChange: (itemId: string, newRemindAt: Date) => void;
   color?: string;
   category: string;
   isExpanded: boolean;
   onToggle: () => void;
 }
 
-function Column({ title, items, onCategoryChange, onEdit, onDelete, onComplete, color = 'blue', isMobile, category, isExpanded, onToggle }: ColumnProps & { isMobile: boolean }) {
+function Column({ title, items, onCategoryChange, onEdit, onDelete, onComplete, onRemindAtChange, color = 'blue', isMobile, category, isExpanded, onToggle }: ColumnProps & { isMobile: boolean }) {
   const isEmpty = items.length === 0;
 
   return (
@@ -159,6 +182,7 @@ function Column({ title, items, onCategoryChange, onEdit, onDelete, onComplete, 
                   onEdit={onEdit}
                   onDelete={onDelete}
                   onComplete={onComplete}
+                  onRemindAtChange={onRemindAtChange}
                 />
               ))
             )}
@@ -262,6 +286,33 @@ export function InboxBoard() {
     }
   };
 
+  const handleRemindAtChange = async (itemId: string, newRemindAt: Date) => {
+    try {
+        const userId = getTelegramUserId();
+        if (!userId) {
+            notifications.show({
+                title: 'Ошибка',
+                message: 'User ID не доступен',
+                color: 'red',
+            });
+            return;
+        }
+        await inboxApi.updateRemindAt(itemId, newRemindAt, userId);
+        await loadItems();
+        notifications.show({
+            title: 'Успешно',
+            message: 'Время напоминания изменено',
+            color: 'green',
+        });
+    } catch (err) {
+        notifications.show({
+            title: 'Ошибка',
+            message: formatError(err),
+            color: 'red',
+        });
+    }
+};
+
   const [editingItem, setEditingItem] = useState<InboxItem | null>(null);
   const [editText, setEditText] = useState('');
   const [opened, { open, close }] = useDisclosure(false);
@@ -272,16 +323,22 @@ export function InboxBoard() {
     meeting: 'blue',
     shopping: 'green',
     important: 'orange',
+    work: 'cyan',
+    programming: 'indigo',
+    'pet-projects': 'pink',
     misc: 'violet',
   };
 
-  const categories = ['inbox', 'important', 'health', 'meeting', 'shopping', 'misc'];
+  const categories = ['inbox', 'important', 'health', 'meeting', 'shopping', 'work', 'programming', 'pet-projects', 'misc'];
   const categoryNames: Record<string, string> = {
     inbox: 'Inbox',
     health: 'Здоровье',
     meeting: 'Встречи',
     shopping: 'Покупки',
     important: 'Важно',
+    work: 'Работа',
+    programming: 'Программирование',
+    'pet-projects': 'Пет-проекты',
     misc: 'Всякое',
   };
 
@@ -413,6 +470,7 @@ export function InboxBoard() {
             onEdit={handleEdit}
             onDelete={handleDelete}
             onComplete={handleComplete}
+            onRemindAtChange={handleRemindAtChange}
             color={categoryColors[category]}
             isMobile={isMobile}
             isExpanded={expandedCategories.has(category)}
@@ -430,6 +488,7 @@ export function InboxBoard() {
             onEdit={handleEdit}
             onDelete={handleDelete}
             onComplete={handleComplete}
+            onRemindAtChange={handleRemindAtChange}
             color="gray"
             isMobile={isMobile}
             isExpanded={expandedCategories.has('done')}
@@ -467,4 +526,3 @@ export function InboxBoard() {
     </div>
   );
 }
-

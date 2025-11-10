@@ -19,13 +19,15 @@ type Engine struct {
 	repo     *storage.Repository
 	sender   NotificationSender
 	interval time.Duration
+	clock    *clock.Clock
 }
 
-func NewEngine(repo *storage.Repository, sender NotificationSender, interval time.Duration) *Engine {
+func NewEngine(repo *storage.Repository, sender NotificationSender, interval time.Duration, clock *clock.Clock) *Engine {
 	return &Engine{
 		repo:     repo,
 		sender:   sender,
 		interval: interval,
+		clock:    clock,
 	}
 }
 
@@ -59,7 +61,7 @@ func (e *Engine) Start(ctx context.Context) error {
 }
 
 func (e *Engine) checkReminders(ctx context.Context) error {
-	now := clock.Now()
+	now := e.clock.Now()
 	reminders, err := e.repo.GetPendingReminders(now)
 	if err != nil {
 		return fmt.Errorf(" get pending reminder: %w", err)

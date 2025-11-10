@@ -58,10 +58,37 @@ export const inboxApi = {
         return response.data;
     },
 
-    deleteItem: async (id: string, userId: number): Promise<void> => {
-        await api.delete(`/api/items/${id}`, {
-            params: {user_id: userId},
-        });
-    },
-};
+        deleteItem: async (id: string, userId: number): Promise<void> => {
+
+            await api.delete(`/api/items/${id}`, {
+
+                params: {user_id: userId},
+
+            });
+
+        },
+
+    
+
+        updateRemindAt: async (id: string, remindAt: Date, userId: number): Promise<InboxItem> => {
+
+            const response = await api.patch<InboxItem>(
+
+                `/http/items/${id}/remind_at`,
+
+                { remind_at: remindAt },
+
+                {
+
+                    params: { user_id: userId },
+
+                }
+
+            );
+
+            return response.data;
+
+        },
+
+    };
 

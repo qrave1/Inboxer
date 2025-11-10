@@ -2,13 +2,16 @@ package clock
 
 import "time"
 
-var msk *time.Location
-
-func init() {
-	msk = time.FixedZone("MSK", 3*60*60)
+type Clock struct {
+	location *time.Location
 }
 
-// Now returns the current time in UTC+3
-func Now() time.Time {
-	return time.Now().In(msk)
+func New(offset int) *Clock {
+	return &Clock{
+		location: time.FixedZone("user", offset*60*60),
+	}
+}
+
+func (c *Clock) Now() time.Time {
+	return time.Now().In(c.location)
 }

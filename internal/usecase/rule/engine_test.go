@@ -14,28 +14,28 @@ func TestNewEngine(t *testing.T) {
 		wantRules   int
 	}{
 		{
-			name:        "nil config uses default rules",
-			rulesConfig: nil,
-			wantErr:     false,
-			wantRules:   4,
-		},
+			            name:        "nil config uses default rules",
+			            rulesConfig: nil,
+			            wantErr:     false,
+			            wantRules:   7,		},
 		{
 			name:        "empty config uses default rules",
 			rulesConfig: []byte{},
 			wantErr:     false,
-			wantRules:   4,
+			wantRules:   7,
 		},
 		{
 			name:        "empty rules in config uses default",
 			rulesConfig: []byte("rules: []"),
 			wantErr:     false,
-			wantRules:   4,
+			wantRules:   7,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			engine, err := NewEngine()
+			appClock := clock.New(3)
+			engine, err := NewEngine(appClock)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("NewEngine() error = %v, wantErr %v", err, tt.wantErr)
 				return
@@ -50,7 +50,8 @@ func TestNewEngine(t *testing.T) {
 }
 
 func TestEngine_Process(t *testing.T) {
-	engine, _ := NewEngine()
+	appClock := clock.New(3)
+	engine, _ := NewEngine(appClock)
 
 	tests := []struct {
 		name           string
@@ -120,7 +121,7 @@ func TestEngine_Process(t *testing.T) {
 				t.Errorf("Process() RemindAt = %v, wantRemindAt %v", result.RemindAt != nil, tt.wantRemindAt)
 			}
 			if tt.wantRemindAt && result.RemindAt != nil {
-				expectedTime := clock.Now().Add(tt.wantRemindIn)
+				expectedTime := appClock.Now().Add(tt.wantRemindIn)
 				delta := expectedTime.Sub(*result.RemindAt)
 				if delta < 0 {
 					delta = -delta
@@ -134,8 +135,9 @@ func TestEngine_Process(t *testing.T) {
 }
 
 func TestEngine_Process_TimeParsing(t *testing.T) {
-	engine, _ := NewEngine()
-	now := clock.Now()
+	appClock := clock.New(3)
+	engine, _ := NewEngine(appClock)
+	now := appClock.Now()
 
 	tests := []struct {
 		name         string
@@ -289,8 +291,9 @@ func TestEngine_Process_TimeParsing(t *testing.T) {
 }
 
 func TestEngine_Process_TimeShift(t *testing.T) {
-	engine, _ := NewEngine()
-	now := clock.Now()
+	appClock := clock.New(3)
+	engine, _ := NewEngine(appClock)
+	now := appClock.Now()
 
 	tests := []struct {
 		name         string
@@ -346,7 +349,8 @@ func TestEngine_Process_TimeShift(t *testing.T) {
 }
 
 func TestEngine_matches(t *testing.T) {
-	engine, _ := NewEngine()
+	appClock := clock.New(3)
+	engine, _ := NewEngine(appClock)
 
 	tests := []struct {
 		name  string
@@ -403,7 +407,8 @@ func TestEngine_matches(t *testing.T) {
 }
 
 func TestEngine_applyAction(t *testing.T) {
-	engine, _ := NewEngine()
+	appClock := clock.New(3)
+	engine, _ := NewEngine(appClock)
 
 	tests := []struct {
 		name         string
@@ -455,7 +460,7 @@ func TestEngine_applyAction(t *testing.T) {
 				t.Errorf("applyAction() RemindAt = %v, wantRemindAt %v", result.RemindAt != nil, tt.wantRemindAt)
 			}
 			if tt.wantRemindAt && result.RemindAt != nil {
-				expectedTime := clock.Now().Add(tt.wantRemindIn)
+				expectedTime := appClock.Now().Add(tt.wantRemindIn)
 				delta := expectedTime.Sub(*result.RemindAt)
 				if delta < 0 {
 					delta = -delta

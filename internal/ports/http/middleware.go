@@ -1,4 +1,4 @@
-package api
+package http
 
 import (
 	"log/slog"
@@ -20,7 +20,7 @@ func ExtractUserIDMiddleware() echo.MiddlewareFunc {
 		return func(c echo.Context) error {
 			// Сначала пробуем получить из query параметра
 			userIDStr := c.QueryParam("user_id")
-			
+
 			// Если нет в query, пробуем из header
 			if userIDStr == "" {
 				userIDStr = c.Request().Header.Get("X-User-ID")
@@ -104,5 +104,3 @@ func CheckItemOwnershipMiddleware(useCase *usecase.InboxUseCase) echo.Middleware
 		}
 	}
 }
-
-

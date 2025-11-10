@@ -38,5 +38,30 @@ func DefaultRules() []Rule {
 				RemindIn: "1h",
 			},
 		},
+		{
+			Match: Match{
+				Contains: []string{"работа", "таска", "задача"},
+			},
+			Action: Action{
+				Category: "work",
+				RemindIn: "1h",
+			},
+		},
+		{
+			Match: Match{
+				Contains: []string{"код", "баг", "фикс", "программирование"},
+			},
+			Action: Action{
+				Category: "programming",
+			},
+		},
+		{
+			Match: Match{
+				Contains: []string{"пет"},
+			},
+			Action: Action{
+				Category: "pet-projects",
+			},
+		},
 	}
 }

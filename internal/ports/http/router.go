@@ -1,10 +1,10 @@
-package api
+package http
 
 import (
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
 	"github.com/qrave1/Inboxer/internal/application/config"
-	"github.com/qrave1/Inboxer/internal/ports/api/handler"
+	"github.com/qrave1/Inboxer/internal/ports/http/handler"
 	"github.com/qrave1/Inboxer/internal/usecase"
 )
 
@@ -22,7 +22,7 @@ func Router(cfg *config.Config, useCase *usecase.InboxUseCase) *echo.Echo {
 	e.Use(CORSMiddleware(cfg))
 
 	// API routes
-	apiGroup := e.Group("/api")
+	apiGroup := e.Group("/http")
 	{
 		itemsGroup := apiGroup.Group("/items")
 		{
@@ -39,6 +39,7 @@ func Router(cfg *config.Config, useCase *usecase.InboxUseCase) *echo.Echo {
 				itemOperationsGroup.PATCH("", inboxHandler.UpdateText)
 				itemOperationsGroup.PATCH("/category", inboxHandler.UpdateCategory)
 				itemOperationsGroup.PATCH("/status", inboxHandler.UpdateStatus)
+				itemOperationsGroup.PATCH("/remind_at", inboxHandler.UpdateRemindAt)
 				itemOperationsGroup.DELETE("", inboxHandler.DeleteItem)
 			}
 		}

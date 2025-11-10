@@ -173,6 +173,35 @@ func (r *Repository) DeleteItem(id string) error {
 	})
 }
 
+func (r *Repository) UpdateRemindAt(id string, remindAt time.Time) error {
+	return r.db.Update(func(tx *bbolt.Tx) error {
+		bucket := tx.Bucket([]byte(InboxBucketName))
+		if bucket == nil {
+			return fmt.Errorf("inbox bucket not found")
+		}
+
+		key := []byte(id)
+		val := bucket.Get(key)
+		if val == nil {
+			return fmt.Errorf("item not found: %s", id)
+		}
+
+		var item models.InboxItem
+		if err := json.Unmarshal(val, &item); err != nil {
+			return fmt.Errorf(" unmarshal item: %w", err)
+		}
+
+		item.RemindAt = &remindAt
+		updatedValue, err := json.Marshal(item)
+		if err != nil {
+			return fmt.Errorf(" marshal item: %w", err)
+		}
+
+		return bucket.Put(key, updatedValue)
+	})
+}
+
+
 func (r *Repository) SaveReminder(reminder *models.Reminder) error {
 	return r.db.Update(func(tx *bbolt.Tx) error {
 		bucket := tx.Bucket([]byte(RemindersBucketName))

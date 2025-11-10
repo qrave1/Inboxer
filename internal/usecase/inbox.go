@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/qrave1/Inboxer/internal/application/clock"
@@ -16,18 +17,21 @@ type InboxRepository interface {
 	GetItem(id string) (*models.InboxItem, error)
 	ListItems(userID int64, limit int) ([]*models.InboxItem, error)
 	UpdateItem(item *models.InboxItem) error
+	UpdateRemindAt(id string, remindAt time.Time) error
 	DeleteItem(id string) error
 }
 
 // InboxUseCase handles business logic for inbox items.
 type InboxUseCase struct {
-	repo InboxRepository
+	repo  InboxRepository
+	clock *clock.Clock
 }
 
 // NewInboxUseCase creates a new InboxUseCase instance.
-func NewInboxUseCase(repo InboxRepository) *InboxUseCase {
+func NewInboxUseCase(repo InboxRepository, clock *clock.Clock) *InboxUseCase {
 	return &InboxUseCase{
-		repo: repo,
+		repo:  repo,
+		clock: clock,
 	}
 }
 
@@ -136,6 +140,24 @@ func (uc *InboxUseCase) UpdateStatus(ctx context.Context, id string, status stri
 	return item, nil
 }
 
+func (uc *InboxUseCase) UpdateRemindAt(ctx context.Context, id string, remindAt time.Time) (*models.InboxItem, error) {
+	if id == "" {
+		return nil, fmt.Errorf("id cannot be empty")
+	}
+
+	item, err := uc.repo.GetItem(id)
+	if err != nil {
+		return nil, fmt.Errorf("get item: %w", err)
+	}
+
+	item.RemindAt = &remindAt
+	if err := uc.repo.UpdateItem(item); err != nil {
+		return nil, fmt.Errorf("update item: %w", err)
+	}
+
+	return item, nil
+}
+
 // DeleteItem deletes an inbox item.
 func (uc *InboxUseCase) DeleteItem(ctx context.Context, id string) error {
 	if id == "" {
@@ -165,7 +187,7 @@ func (uc *InboxUseCase) CreateItemWithRules(ctx context.Context, userID int64, t
 		UserID:    userID,
 		Text:      text,
 		Category:  result.Category,
-		CreatedAt: clock.Now(),
+		CreatedAt: uc.clock.Now(),
 		Status:    "active",
 		RemindAt:  result.RemindAt,
 	}

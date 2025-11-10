@@ -12,6 +12,7 @@ export interface UpdateCategoryRequest {
   category: string;
 }
 
+
 export interface ApiError {
   error: string;
 }

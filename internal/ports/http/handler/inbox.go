@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/labstack/echo/v4"
 	"github.com/qrave1/Inboxer/internal/models"
@@ -22,7 +23,7 @@ func NewInboxHandler(useCase *usecase.InboxUseCase) *InboxHandler {
 	}
 }
 
-// GetItem handles GET /api/items/{id} requests.
+// GetItem handles GET /http/items/{id} requests.
 func (h *InboxHandler) GetItem(c echo.Context) error {
 	// Item уже проверен middleware и находится в контексте
 	item, ok := c.Get("item").(*models.InboxItem)
@@ -51,7 +52,7 @@ func (h *InboxHandler) GetItem(c echo.Context) error {
 	return c.JSON(http.StatusOK, item)
 }
 
-// ListItems handles GET /api/items requests.
+// ListItems handles GET /http/items requests.
 func (h *InboxHandler) ListItems(c echo.Context) error {
 	// user_id уже извлечен middleware и находится в контексте
 	userID, ok := c.Get("user_id").(int64)
@@ -89,7 +90,7 @@ type UpdateCategoryRequest struct {
 	Category string `json:"category"`
 }
 
-// UpdateCategory handles PATCH /api/items/{id}/category requests.
+// UpdateCategory handles PATCH /http/items/{id}/category requests.
 func (h *InboxHandler) UpdateCategory(c echo.Context) error {
 	var req UpdateCategoryRequest
 	if err := c.Bind(&req); err != nil {
@@ -139,7 +140,7 @@ type UpdateTextRequest struct {
 	Text string `json:"text"`
 }
 
-// UpdateText handles PATCH /api/items/{id} requests.
+// UpdateText handles PATCH /http/items/{id} requests.
 func (h *InboxHandler) UpdateText(c echo.Context) error {
 	var req UpdateTextRequest
 	if err := c.Bind(&req); err != nil {
@@ -188,7 +189,7 @@ type UpdateStatusRequest struct {
 	Status string `json:"status"`
 }
 
-// UpdateStatus handles PATCH /api/items/{id}/status requests.
+// UpdateStatus handles PATCH /http/items/{id}/status requests.
 func (h *InboxHandler) UpdateStatus(c echo.Context) error {
 	var req UpdateStatusRequest
 	if err := c.Bind(&req); err != nil {
@@ -233,7 +234,7 @@ func (h *InboxHandler) UpdateStatus(c echo.Context) error {
 	return c.JSON(http.StatusOK, item)
 }
 
-// DeleteItem handles DELETE /api/items/{id} requests.
+// DeleteItem handles DELETE /http/items/{id} requests.
 func (h *InboxHandler) DeleteItem(c echo.Context) error {
 	id := c.Param("id")
 	if id == "" {
@@ -257,3 +258,47 @@ func (h *InboxHandler) DeleteItem(c echo.Context) error {
 		"message": "item deleted successfully",
 	})
 }
+
+// UpdateRemindAtRequest represents the request body for updating remind_at.
+type UpdateRemindAtRequest struct {
+	RemindAt time.Time `json:"remind_at"`
+}
+
+// UpdateRemindAt handles PATCH /http/items/{id}/remind_at requests.
+func (h *InboxHandler) UpdateRemindAt(c echo.Context) error {
+	var req UpdateRemindAtRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"error": "invalid request body",
+		})
+	}
+
+	id := c.Param("id")
+	if id == "" {
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"error": "id is required",
+		})
+	}
+
+	item, err := h.useCase.UpdateRemindAt(c.Request().Context(), id, req.RemindAt)
+	if err != nil {
+		slog.Error("error updating remind_at",
+			slog.String("id", id),
+			slog.String("error", err.Error()),
+		)
+		return c.JSON(http.StatusNotFound, map[string]string{
+			"error": "item not found or update failed",
+		})
+	}
+
+	// Проверка прав доступа уже выполнена middleware, но для безопасности проверяем еще раз
+	userID, ok := c.Get("user_id").(int64)
+	if ok && item.UserID != userID {
+		return c.JSON(http.StatusForbidden, map[string]string{
+			"error": "access denied",
+		})
+	}
+
+	return c.JSON(http.StatusOK, item)
+}
+

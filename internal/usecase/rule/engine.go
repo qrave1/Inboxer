@@ -11,10 +11,11 @@ import (
 
 type Engine struct {
 	rules []Rule
+	clock *clock.Clock
 }
 
-func NewEngine() (*Engine, error) {
-	return &Engine{rules: DefaultRules()}, nil
+func NewEngine(clock *clock.Clock) (*Engine, error) {
+	return &Engine{rules: DefaultRules(), clock: clock}, nil
 }
 
 func (e *Engine) Process(text string) Result {
@@ -61,7 +62,7 @@ func (e *Engine) applyAction(action Action) Result {
 	if action.RemindIn != "" {
 		duration, err := ParseRemindIn(action.RemindIn)
 		if err == nil && duration > 0 {
-			remindAt := clock.Now().Add(duration)
+			remindAt := e.clock.Now().Add(duration)
 			result.RemindAt = &remindAt
 		}
 	}
@@ -74,7 +75,7 @@ func (e *Engine) applyAction(action Action) Result {
 }
 
 func (e *Engine) parseTimeFromText(text string) *time.Time {
-	now := clock.Now()
+	now := e.clock.Now()
 	textLower := strings.ToLower(text)
 
 	timePattern := regexp.MustCompile(`в\s+(\d{1,2})(?:[:.](\d{2}))?`)
